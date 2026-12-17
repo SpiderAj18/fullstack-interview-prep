@@ -42,3 +42,13 @@ Operational board for F0–F7. Detailed IDs live in `FRONTEND_ROADMAP.md` / `FRO
 cd frontend
 npm run typecheck && npm run lint && npm run test && npm run build
 ```
+
+## Next priority (not yet implemented)
+
+| Feature | Priority | Status | Dependency / gate |
+|---------|----------|--------|-------------------|
+| FE-F112 CSV Statement Import | P0* next slice | PLANNED | Backend FEAT-072 contract; live repo/security audit first |
+| Analytics on imported transactions | Next after import | PLANNED | Verified canonical transaction semantics and analytics APIs |
+| Shared finance / expense splitting | Later | PLANNED | Group membership authorization and FEAT-101 design |
+
+`P0*` means priority for the next planned slice, not permission to bypass security or core-domain dependencies. This file records documentation status only; implementation status must be verified from the live repository. Bank sync and payment execution are out of scope.

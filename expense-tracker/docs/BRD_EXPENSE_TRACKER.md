@@ -110,16 +110,22 @@ An individual who wants to:
   MOD-08   Recurring Transactions           P1         Phase 2
   MOD-09   Subscriptions                    P1         Phase 2
   MOD-10   Notifications                    P1         Phase 2
-  MOD-11   Analytics                        P1         Phase 3
-  MOD-12   Receipt Management               P2         Phase 4
-  MOD-13   Bank/CSV Import                  P2         Phase 4
+  MOD-11   Analytics                        P1         Phase 2 (prioritize after import)
+  MOD-12   Receipt Management               P2         Later Phase
+  MOD-13   CSV Statement Import             P0*        Next Priority Release
   MOD-14   Financial Intelligence           P2         Phase 5
   MOD-15   AI Financial Assistant           P2         Phase 6
   MOD-16   Savings Goals                    P2         Phase 5
-  MOD-17   Shared/Family Finance            P3         Future
-  MOD-18   Expense Splitting                P3         Future
+  MOD-17   Shared/Family Finance            P1         After import + analytics
+  MOD-18   Expense Splitting                P1         After shared-finance foundation
 
 ------------------------------------------------------------------------
+
+### Priority interpretation
+
+- `P0*` means the next planned feature slice after a repository/security audit and confirmation that required dependencies actually exist. It does not override unresolved security blockers.
+- `P0*` for CSV import means manual statement upload only. Direct bank connectivity and payment execution are explicitly deferred.
+- Shared finance and expense splitting follow import correctness and analytics validation; the existing feature IDs remain stable.
 
 # 5. Recommended Technology Direction
 
@@ -978,27 +984,108 @@ Never silently create a financial transaction from uncertain OCR data.
 
 ## FEAT-072 --- CSV Bank Statement Import
 
-Pipeline:
+**Priority:** P0* — next feature slice after a repository/security audit and verification of core accounts/transactions.
+**Status:** PLANNED — specification expanded; implementation not yet verified.
+**Scope:** Manual CSV statement upload and analysis only. This is not a direct bank integration. XLSX, scheduled synchronization, Account Aggregator connectivity, and payment execution are out of scope for this feature.
 
-``` text
-Upload CSV
-   |
-Parse
-   |
-Normalize
-   |
-Validate
-   |
-Duplicate detection
-   |
-Category suggestions
-   |
-Preview
-   |
-User confirmation
-   |
-Import
+### Objective and user story
+
+As an authenticated user, I want to import a CSV statement into one of my own accounts, review the parsed rows, and commit approved transactions so I can analyze my spending without entering every transaction manually.
+
+### Preconditions
+
+- Audit the live repository and confirm the real Prisma schema, account model, transaction model(s), auth middleware, route conventions, migration history, and test setup.
+- Confirm that core account and transaction operations exist and enforce ownership. Do not trust roadmap status without source verification.
+- Decide how statement rows map to the existing expense, income, and transfer domain. Do not create a second canonical ledger.
+
+### In scope
+
+1. Accept CSV only in the first release; enforce configurable file-size and row-count limits.
+2. Require authentication and an account owned by the requesting user.
+3. Parse safely and support quoted values, escaped delimiters, and supported date/amount formats.
+4. Support explicit column mapping for transaction date, description, debit/credit or signed amount, and optional reference/balance fields.
+5. Normalize values into a staging representation; retain only the minimum raw data needed for review/debugging and protect it as financial data.
+6. Validate required fields, date ranges, amount precision, direction, and account/currency assumptions.
+7. Detect likely duplicates using provider/reference identifiers when available and a documented fallback fingerprint. A fingerprint is a candidate, not proof; let users review ambiguous matches.
+8. Show a preview with valid, invalid, possible-duplicate, and skipped rows before any canonical transaction is created.
+9. Allow supported row corrections, category assignment, and skipping rows.
+10. Commit approved rows with idempotency protection, explicit transaction boundaries, and an auditable outcome.
+11. Provide import history, row-level validation errors, and a summary of committed/skipped/failed rows.
+12. Update analytics only from committed canonical financial records.
+
+### Out of scope
+
+- Bank credentials, OTPs, UPI PINs, or online-banking login capture.
+- Direct bank APIs, Account Aggregator integration, automatic syncing, or payment execution.
+- XLSX and PDF parsing in the first release.
+- Unreviewed automatic creation of financial transactions.
+
+### Proposed lifecycle
+
+```text
+Upload → Validate file → Parse → Normalize → Validate rows
+      → Duplicate candidates → Preview/review → Confirm
+      → Idempotent commit → Audit outcome → Analytics
 ```
+
+### Proposed API contract (verify existing conventions before implementation)
+
+| Method | Endpoint | Responsibility |
+|---|---|---|
+| POST | `/api/v1/imports` | Upload CSV and create a batch |
+| GET | `/api/v1/imports/:id` | Read batch status and summary |
+| GET | `/api/v1/imports/:id/rows` | Paginated preview and validation details |
+| PATCH | `/api/v1/imports/:id/rows/:rowId` | Correct/category-assign/skip a staged row |
+| POST | `/api/v1/imports/:id/commit` | Commit approved rows idempotently |
+| POST | `/api/v1/imports/:id/cancel` | Cancel an eligible uncommitted batch |
+
+These are proposed endpoints, not claims about APIs already present. Preserve the existing API naming, response envelope, validation, and error conventions where applicable.
+
+### Proposed data model
+
+- `ImportBatch`: owner, account, sanitized filename, file hash, format, status, row counts, timestamps, commit outcome, and idempotency metadata where appropriate.
+- `ImportedTransaction` (staging): batch, source row number, normalized fields, minimal raw payload if justified, validation errors, status, duplicate candidate reference, and selected category.
+- Existing canonical transaction/account/category model: used for approved financial records; do not create a parallel permanent transaction ledger.
+
+Finalize field names and relations only after reviewing the actual Prisma schema. Use Prisma migrations. Add indexes based on real query patterns, including batch/status and account/date where useful.
+
+### Financial and consistency rules
+
+- Use PostgreSQL `NUMERIC` / Prisma `Decimal` for money; do not use binary floating-point for financial calculations. Define currency and rounding behavior explicitly.
+- Keep debit and credit direction explicit during parsing. Do not infer a transfer solely from a description.
+- Transfers between a user's own accounts are not expenses; refunds/credits must not be silently counted as spending.
+- Import preview must not change balances, canonical transactions, budgets, or analytics.
+- Commit must be idempotent and must not double-create rows on client retry or concurrent requests. Use database constraints as a backstop.
+- Define commit atomicity before coding. Prefer all-or-nothing for a bounded reviewed batch; if partial success is intentionally chosen, persist and report row-level outcomes accurately.
+- Re-uploading a statement must not silently delete or overwrite previously committed records.
+
+### Security and privacy
+
+- Enforce authentication and ownership checks for the account, batch, and every row on every request.
+- Validate file content, extension, and MIME type; never trust client-provided metadata alone. Apply configurable byte/row limits and parser resource limits.
+- Store files outside public web paths, restrict access, define cleanup/retention, and avoid logging statement contents, tokens, or full account details.
+- Rate-limit upload/commit endpoints; use safe error messages and request IDs.
+- Keep uploaded and staged financial data private to the owner.
+
+### Required tests
+
+- Malformed CSV, quoted commas/newlines, unsupported encoding, missing columns, invalid dates, negative/zero/large amounts, and debit/credit variants.
+- Duplicate file upload, duplicate candidate review, concurrent commit, and retry after timeout.
+- Cross-user access to account, batch, and row; unauthenticated access; invalid ownership.
+- Decimal precision, date/time boundaries, refunds, transfers, category assignment, cancellation, and analytics before/after commit.
+- File-size/row limits, parser failures, cleanup, and no sensitive data in logs.
+
+### Frontend dependency and UX
+
+The frontend feature `FE-F112` must provide upload/account selection, column mapping where needed, preview, row-level errors, duplicate review, edit/category/skip actions, confirmation, progress, cancellation where supported, and a final result screen. Include loading, empty, error, success, responsive, and accessible states. The frontend must not duplicate financial business rules.
+
+### Definition of done
+
+- Backend implementation and migrations verified against actual repository conventions.
+- Frontend integrated against real endpoints; no mocked/imagined APIs remain in production paths.
+- Authorization, validation, idempotency, duplicate, precision, and failure-path tests pass.
+- Postman collection, backend BRD, frontend BRD/roadmap/progress, and architecture/ADR documents are updated.
+- Typecheck, lint, tests, and production builds pass for both applications.
 
 ------------------------------------------------------------------------
 
@@ -1663,40 +1750,29 @@ Use this exact sequence unless R&D reveals a dependency that requires
 change.
 
 ``` text
-01 Foundation
-02 Registration
-03 Login
-04 Refresh Token
-05 Logout
-06 Profile
-07 Categories
-08 Accounts
-09 Expenses
-10 Income
-11 Transfers
-12 Transaction History
-13 Budgets
-14 Budget Alerts
-15 Recurring Transactions
-16 Subscriptions
-17 Notifications
-18 Monthly Analytics
-19 Category Analytics
-20 Merchant Analytics
-21 Cash Flow
-22 Duplicate Detection
-23 Spending Anomaly Detection
-24 Spending Forecast
-25 Savings Goals
-26 What-If Simulator
-27 Receipt Upload
-28 OCR
-29 CSV Import
-30 AI Natural Language Queries
-31 AI "What Changed?" Insights
-32 WhatsApp Entry
-33 Family Finance
-34 Expense Splitting
+01 Foundation and repository/security audit
+02 Registration and authentication hardening (verify existing state)
+03 Profile and authorization baseline (verify existing state)
+04 Categories, accounts, expenses, income, transfers, transaction history (verify existing state)
+05 FEAT-072 CSV Statement Import — P0* next feature slice
+06 FEAT-040 Monthly Summary / analytics validation on imported records
+07 FEAT-041 Category Analytics
+08 FEAT-042 Month-over-Month Analysis
+09 FEAT-043 Merchant Analytics (after merchant normalization decision)
+10 FEAT-044 Cash Flow
+11 FEAT-050 Duplicate Detection — broader cross-source capability beyond import candidate detection
+12 Recurring Transactions and Subscriptions
+13 Notifications
+14 Spending Anomaly Detection
+15 Spending Forecast
+16 Savings Goals
+17 What-If Simulator
+18 Receipt Upload and OCR
+19 AI Natural Language Queries and What Changed insights
+20 Shared/Family Finance foundation
+21 FEAT-101 Expense Splitting
+22 Bank connectivity research/integration (separate approval and compliance gate)
+23 Payment integration (separate product, partner, security, and compliance gate)
 ```
 
 ------------------------------------------------------------------------
@@ -1962,24 +2038,21 @@ That question should guide future feature prioritization.
 
 # 40. Immediate Next Steps
 
-Current known progress:
+## Priority override — CSV statement import
 
-``` text
-FEAT-001 Registration → COMPLETED
+The older sequence below was written before the current product decision to prioritize statement import and analysis. Keep feature IDs stable, but use this priority overlay for the next release:
+
+```text
+1. Audit the live repository and verify the actual implementation/status of core auth, accounts, transactions, and authorization.
+2. Resolve any P0 security or financial-correctness gaps found by the audit.
+3. Finalize ADRs for transaction semantics, money precision, import staging, duplicate policy, and commit atomicity.
+4. Implement FEAT-072 CSV Statement Import (backend + frontend vertical slice).
+5. Validate monthly/category/cash-flow analytics using imported transactions.
+6. Build shared-finance foundations and FEAT-101 Expense Splitting after personal finance correctness is verified.
+7. Treat bank connectivity and payment execution as separate later initiatives.
 ```
 
-Next recommended sequence:
-
-``` text
-FEAT-002 Login
-FEAT-003 Refresh Token
-FEAT-004 Logout
-FEAT-005 Password Recovery
-FEAT-006 Profile
-FEAT-010 Categories
-FEAT-011 Accounts
-FEAT-012 Expenses
-```
+Feature status in this document is a plan; the live repository remains authoritative. Do not mark a feature completed until its code, tests, Postman requests, and documentation are verified.
 
 For each feature, create:
 

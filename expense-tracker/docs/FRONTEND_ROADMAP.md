@@ -92,6 +92,18 @@ Tests
 
 ## 4. Roadmap Overview
 
+### Priority override — next delivery slice
+
+The milestone IDs below are stable references, not an absolute implementation order. Based on the current product decision, the next slice is:
+
+1. Audit the live frontend and backend; verify authentication, account/transaction APIs, ownership checks, tests, and actual progress.
+2. Resolve any security or financial-correctness blockers.
+3. Deliver backend `FEAT-072` and frontend `FE-F112` together as one vertical slice: CSV upload → parsing/validation → duplicate candidates → preview/review → explicit commit → result.
+4. Validate monthly/category/cash-flow analytics against committed imported transactions.
+5. Proceed to shared finance and expense splitting once personal transaction semantics and group authorization are sound.
+
+Direct bank connectivity, automatic synchronization, and payment execution remain separate future initiatives. Do not mark planned work completed until the source code and tests verify it.
+
 ```text
 F0  Foundation
         ↓
@@ -1076,54 +1088,74 @@ Tasks:
 
 Never silently create a transaction from uncertain OCR data.
 
-# 24. Milestone F17 — CSV Import
+# 24. Milestone F17 — CSV Statement Import
 
-Backend dependency: `FEAT-072`
+**Priority:** P0* next slice after audit and dependency verification.
+**Backend dependency:** `FEAT-072`.
+**Route:** `/imports/csv` (confirm route-group conventions in the live app).
 
 ## FE-ROADMAP-170
 
-Route:
+### Vertical slice
 
 ```text
-/imports/csv
+Upload CSV + choose owned account
+   ↓
+Backend file/row limits and parsing
+   ↓
+Normalize and validate rows
+   ↓
+Duplicate candidates + category suggestions
+   ↓
+Paginated preview and row review
+   ↓
+Explicit confirmation
+   ↓
+Idempotent backend commit
+   ↓
+Result summary + transaction/analytics refresh
 ```
 
-Flow:
+### Backend dependency contract
+
+Confirm the actual implemented API before frontend integration. Proposed contract: `POST /api/v1/imports`, `GET /api/v1/imports/:id`, `GET /api/v1/imports/:id/rows`, `PATCH /api/v1/imports/:id/rows/:rowId`, `POST /api/v1/imports/:id/commit`, optional `POST /api/v1/imports/:id/cancel`. Do not invent response fields or ship mock endpoints.
+
+### Tasks
 
 ```text
-Upload
-   ↓
-Parse
-   ↓
-Normalize
-   ↓
-Validate
-   ↓
-Duplicate Detection
-   ↓
-Category Suggestions
-   ↓
-Preview
-   ↓
-User Confirmation
-   ↓
-Import
+[ ] Audit live route, API-client, auth, query and form patterns
+[ ] Upload with file and account validation
+[ ] Column mapping for supported CSV variants
+[ ] Preview table with row-level status and validation errors
+[ ] Possible-duplicate indicators and review actions
+[ ] Edit supported fields, categorize, and skip rows
+[ ] Explicit commit confirmation and idempotent retry behavior
+[ ] Progress and final import result
+[ ] Invalidate transaction/account/analytics queries after successful commit
+[ ] Responsive and keyboard-accessible behavior
+[ ] Unit/component/integration/E2E tests using fixture statements
+[ ] Update Postman references and progress documentation
 ```
 
-Tasks:
+### Guardrails
 
-```text
-[ ] Upload
-[ ] File validation
-[ ] Column mapping
-[ ] Preview
-[ ] Validation errors
-[ ] Duplicate indicators
-[ ] Category suggestions
-[ ] Import confirmation
-[ ] Import progress
-[ ] Import result
-```
+- CSV only in first release; XLSX/PDF are later extensions.
+- No direct bank sync, bank credential capture, OTP/UPI PIN collection, or payment execution.
+- Frontend does not calculate authoritative balances, decide duplicates, or enforce financial rules.
+- Import rows are not canonical transactions until explicit server-side commit.
+- Statement contents must not be written to client logs, analytics telemetry, or browser storage.
+- Backend enforces ownership, upload limits, row limits, parser limits, validation, and idempotency.
+
+### Acceptance criteria
+
+- A user can import a supported CSV into an account they own, review the rows, and commit approved records.
+- Invalid and possible-duplicate rows are clearly shown; ambiguous duplicates are not silently discarded.
+- Retrying upload/commit after network errors does not create duplicate canonical records.
+- A second user cannot access the batch or its rows.
+- Transactions and analytics refresh only after a successful commit.
+- Loading, empty, error, success, and retry states exist; accessibility and responsive behavior are tested.
+- Typecheck, lint, tests, and production build pass.
+
 
 # 25. Milestone F18 — AI Financial Assistant
 
@@ -1581,6 +1613,14 @@ The AI should:
 
 # 38. Progress Tracker
 
+## Next priority slice (planning directive)
+
+- Backend: `FEAT-072 CSV Statement Import` — PLANNED / P0* next after audit.
+- Frontend: `FE-F112 CSV Statement Import` — PLANNED / P0* next after backend contract verification.
+- Required before coding: live repository audit, ownership/security gap check, canonical transaction mapping, and ADR for import staging/idempotency/commit atomicity.
+- Follow-up: validate analytics on imported transactions; shared finance and expense splitting follow.
+
+
 Update after each completed feature.
 
 ```text
@@ -1710,20 +1750,19 @@ At this point:
 Then:
 
 ```text
-15 Recurring
-16 Subscriptions
-17 Notifications
-18 Analytics
-19 Intelligence
-20 Goals
-21 What-if
-22 Receipt
-23 OCR
-24 CSV Import
-25 AI Assistant
-26 India features
-27 Shared Finance
-28 Expense Splitting
+15 FEAT-072 / FE-F112 CSV statement import vertical slice
+16 Monthly/category/cash-flow analytics validation using imported records
+17 Broader duplicate detection and financial intelligence
+18 Recurring transactions and subscriptions
+19 Notifications
+20 Savings goals and what-if
+21 Receipt/OCR
+22 AI Assistant
+23 India-focused features (excluding unapproved bank/payment integrations)
+24 Shared finance foundation
+25 Expense splitting
+26 Bank connectivity research and integration (separate approval gate)
+27 Payment integration (separate compliance/partner gate)
 ```
 
 # 41. Final Product Evolution

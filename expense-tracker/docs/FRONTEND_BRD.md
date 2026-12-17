@@ -1069,37 +1069,80 @@ Account
 
 Require user review before transaction creation when confidence is uncertain.
 
-## FE-F112 — CSV Import
+## FE-F112 — CSV Statement Import
 
-Route:
+**Priority:** P0* next frontend feature slice after the repository audit and verification of core account/transaction APIs.
+**Backend dependency:** `FEAT-072`.
+**Route:** `/imports/csv` (follow existing route-group conventions; do not create a competing route if one exists).
+**Status:** PLANNED — specification expanded; implementation must be verified against the live frontend.
+
+### Objective
+
+Let an authenticated user import a CSV statement into an account they own, review normalized rows and possible duplicates, and confirm which rows become canonical financial transactions.
+
+### User flow
 
 ```text
-/imports/csv
+Import history → Select account + CSV → Validate file → Map columns if needed
+→ Preview parsed rows → Review errors/duplicates → Edit/category/skip rows
+→ Confirm → Show progress/result → Refresh transactions and analytics
 ```
 
-Flow:
+### Screens and UI states
 
-```text
-Upload
-  ↓
-Parse
-  ↓
-Normalize
-  ↓
-Validate
-  ↓
-Duplicate Detection
-  ↓
-Category Suggestions
-  ↓
-Preview
-  ↓
-User Confirmation
-  ↓
-Import
-```
+1. Import history: status, account, date, row counts, outcome; paginated if needed.
+2. Upload step: supported CSV-only message, account selection, file-size/format guidance, upload progress.
+3. Column mapping: date, description, debit/credit or signed amount, and optional reference/balance columns. Reuse saved mappings only if designed safely and scoped to the user/provider format.
+4. Preview table: normalized date, description, amount/direction, category, row status, and duplicate candidate indicator.
+5. Row review: show validation messages; permit only supported edits, category assignment, or skip.
+6. Confirmation: state how many rows will be committed and clarify that no transactions are created before confirmation.
+7. Results: imported, skipped, invalid, and duplicate-candidate counts with actionable row errors.
 
-Provide a clear preview before committing financial data.
+### API dependencies
+
+Use only endpoints confirmed in the backend implementation. The proposed backend contract is: `POST /api/v1/imports`, `GET /api/v1/imports/:id`, `GET /api/v1/imports/:id/rows`, `PATCH /api/v1/imports/:id/rows/:rowId`, `POST /api/v1/imports/:id/commit`, and optionally `POST /api/v1/imports/:id/cancel`. These are proposals, not existing API guarantees.
+
+### State and behavior
+
+- Use TanStack Query for import history, batch details, and rows; invalidate/refetch transaction and analytics queries only after successful commit.
+- Keep ephemeral file/mapping/preview state local to the feature unless the existing app has a suitable established pattern. Do not copy server data into Redux.
+- Prevent duplicate submissions while upload/commit is in progress. Reuse the backend idempotency contract; do not assume disabling a button alone guarantees idempotency.
+- Support safe retry after network failure by refetching the batch status before attempting commit again.
+- Never treat frontend validation as a security boundary. The backend owns parsing, validation, authorization, duplicate decisions, and financial calculations.
+
+### Security and privacy
+
+- Show imports only for the signed-in user; never accept an arbitrary owner ID from the client.
+- Do not persist statement contents in local storage/session storage, analytics telemetry, or client logs.
+- Validate extension, size, and upload response; do not trust MIME type alone. Backend validation remains authoritative.
+- Render descriptions and parser errors as text, never as HTML.
+- Warn users before committing and clearly distinguish possible duplicates from confirmed skips.
+
+### Accessibility and responsive design
+
+- Keyboard-accessible upload, mapping, table actions, and confirmation.
+- Announce upload/commit status and validation summary to assistive technology.
+- Do not rely on color alone for valid/error/duplicate states.
+- Use a responsive table strategy (scrolling or row details) without hiding critical amount/status data.
+
+### Tests
+
+- Unit/component: file selection, mapping validation, row status display, duplicate indicators, row edits/skips, confirmation, retry, and result summary.
+- Integration: real API contract, auth failure, expired session, upload failure, validation errors, duplicate candidates, commit retry, and query invalidation.
+- E2E: upload a fixture CSV, review rows, commit, verify transactions/analytics refresh, and verify a second user cannot see the batch.
+
+### Definition of done
+
+- Real backend endpoints are verified; no fabricated/mock production API remains.
+- Loading, empty, validation, error, cancellation, success, and retry states are implemented.
+- Responsive/accessibility checks pass.
+- Unit/component/integration/E2E coverage appropriate to existing tooling passes.
+- `npm run typecheck`, lint, tests, and production build pass.
+- `FRONTEND_BRD.md`, `FRONTEND_ROADMAP.md`, `FRONTEND_PROGRESS.md`, Postman references, and feature status are updated.
+
+### Explicit non-goals
+
+No direct bank connection, automatic bank synchronization, credential/OTP/UPI PIN collection, XLSX/PDF parsing, or payment execution in this feature.
 
 ---
 
@@ -1728,39 +1771,23 @@ ADR-F008 — Next.js Server vs Client Components
 
 # 41. Development Order
 
+## Priority override — statement import
+
+Keep milestone and feature IDs stable. For the next release, prioritize `FE-F112 CSV Statement Import` immediately after auditing the actual repository and confirming the backend `FEAT-072` contract. Resolve security blockers first. Analytics should then be validated against imported records. Bank connectivity and payments are not part of this release.
+
 Use this sequence unless a dependency requires change:
 
 ```text
-01 Frontend Foundation
-02 Authentication
-03 Application Shell
-04 Dashboard
-05 Categories
-06 Accounts
-07 Transactions
-08 Income
-09 Transfers
-10 Budgets
-11 Budget Alerts
-12 Recurring Transactions
-13 Subscriptions
-14 Notifications
-15 Analytics
-16 Financial Insights
-17 Duplicate Detection
-18 Spending Anomaly Detection
-19 Spending Forecast
-20 Spending Patterns
-21 What Changed?
-22 Savings Goals
-23 What-if Simulator
-24 Receipt Upload
-25 OCR Review
-26 CSV Import
-27 AI Assistant
-28 India-focused Features
-29 Shared Finance
-30 Expense Splitting
+01 Frontend foundation and live implementation audit
+02 Authentication/session/authorization gap fixes found by audit
+03 Application shell, dashboard, categories, accounts, transactions, income, transfers, budgets (verify actual state)
+04 FE-F112 CSV Statement Import — P0* next feature slice; requires backend FEAT-072
+05 Analytics screens backed by verified monthly/category/cash-flow APIs
+06 Broader duplicate detection and financial intelligence
+07 Recurring transactions, subscriptions, notifications, goals, receipt/OCR, AI features as dependencies allow
+08 Shared finance foundation
+09 Expense splitting after backend FEAT-101 and membership authorization are ready
+10 Bank connectivity and payments remain separate future initiatives
 ```
 
 ---
@@ -1990,41 +2017,19 @@ Natural-language financial questions
 
 # 47. Immediate Frontend Next Steps
 
-```text
-1. Create Next.js frontend
-2. Configure TypeScript
-3. Configure Tailwind
-4. Configure shadcn/ui
-5. Configure TanStack Query
-6. Configure Redux Toolkit
-7. Configure API client
-8. Configure React Hook Form + Zod
-9. Configure testing
-10. Build application layout
-11. Build authentication
-12. Build dashboard shell
-13. Connect Accounts
-14. Connect Categories
-15. Connect Transactions
-16. Connect Income
-17. Connect Transfers
-18. Connect Budgets
-19. Add responsive/mobile behavior
-20. Add production-quality loading/error/empty states
-```
-
-After the integrated MVP:
+The original bootstrap checklist below is historical guidance. The frontend progress tracker currently reports the foundation and core tracker screens as completed, but the live repository must be verified before relying on those statuses.
 
 ```text
-Recurring
-→ Subscriptions
-→ Notifications
-→ Analytics
-→ Intelligence
-→ Goals
-→ Import/OCR
-→ AI Assistant
+1. Audit actual frontend routes, API client, auth/session behavior, tests, and core screens.
+2. Resolve any security or core API integration blockers found by the audit.
+3. Confirm backend FEAT-072 API contract and import states.
+4. Implement FE-F112 CSV Statement Import as a complete vertical slice.
+5. Validate analytics views using imported canonical transactions.
+6. Update tests, Postman references, frontend progress, and docs.
+7. Continue with shared finance and expense splitting after backend dependencies are ready.
 ```
+
+Do not create fake API contracts to unblock the UI. If the backend feature is not ready, implement only explicitly agreed presentation scaffolding and label it as such.
 
 ---
 

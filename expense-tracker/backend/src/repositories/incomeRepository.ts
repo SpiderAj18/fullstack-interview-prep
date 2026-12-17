@@ -12,6 +12,9 @@ export type CreateIncomeInput = {
   paymentMethod?: PaymentMethod | null;
   tags?: string[];
   transactionDate: Date;
+  importRowId?: string | null;
+  externalRef?: string | null;
+  importFingerprint?: string | null;
 };
 
 export type UpdateIncomeInput = {
@@ -81,6 +84,41 @@ export const incomeRepository = {
         paymentMethod: input.paymentMethod ?? null,
         tags: input.tags ?? [],
         transactionDate: input.transactionDate,
+        importRowId: input.importRowId ?? null,
+        externalRef: input.externalRef ?? null,
+        importFingerprint: input.importFingerprint ?? null,
+      },
+    });
+  },
+
+  async findDuplicateCandidate(input: {
+    userId: string;
+    accountId: string;
+    fingerprint: string | null;
+    externalRef: string | null;
+  }): Promise<Income | null> {
+    if (input.externalRef) {
+      const byRef = await prisma.income.findFirst({
+        where: {
+          userId: input.userId,
+          accountId: input.accountId,
+          externalRef: input.externalRef,
+          archivedAt: null,
+        },
+      });
+      if (byRef) {
+        return byRef;
+      }
+    }
+    if (!input.fingerprint) {
+      return null;
+    }
+    return prisma.income.findFirst({
+      where: {
+        userId: input.userId,
+        accountId: input.accountId,
+        importFingerprint: input.fingerprint,
+        archivedAt: null,
       },
     });
   },

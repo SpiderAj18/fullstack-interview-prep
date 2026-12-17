@@ -5,11 +5,13 @@ import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { requestIdMiddleware, requestLogger } from "./middleware/requestContext";
 import { accountRouter } from "./routes/accountRoutes";
+import { analyticsRouter } from "./routes/analyticsRoutes";
 import { authRouter } from "./routes/authRoutes";
 import { budgetRouter } from "./routes/budgetRoutes";
 import { categoryRouter } from "./routes/categoryRoutes";
 import { expenseRouter } from "./routes/expenseRoutes";
 import { healthRouter } from "./routes/healthRoutes";
+import { importRouter } from "./routes/importRoutes";
 import { incomeRouter } from "./routes/incomeRoutes";
 import { transactionRouter } from "./routes/transactionRoutes";
 import { transferRouter } from "./routes/transferRoutes";
@@ -45,6 +47,8 @@ export function createApp() {
   app.use("/api/v1/transfers", transferRouter);
   app.use("/api/v1/transactions", transactionRouter);
   app.use("/api/v1/budgets", budgetRouter);
+  app.use("/api/v1/imports", importRouter);
+  app.use("/api/v1/analytics", analyticsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -680,3 +680,35 @@ featureRouter.get("/", authenticate, requireAuth, featureController.list);
 15. **Never commit secrets**; use `.env.example` keys only when documenting config.
 16. **Read this document and `backend/README.md` before diverging** — prefer extending established conventions over one-off patterns.
 `)
+
+
+---
+
+## 24. Priority Feature Overlay — CSV Statement Import
+
+> Planning directive added 2026-10-14. This section does not claim that any feature has been implemented and does not supersede live source code. Re-audit the repository before coding because this context snapshot may be stale.
+
+### Next slice
+
+- Backend: `FEAT-072 CSV Statement Import` in `BRD_EXPENSE_TRACKER.md`.
+- Frontend: `FE-F112 CSV Statement Import` in `FRONTEND_BRD.md` and `FRONTEND_ROADMAP.md`.
+- Scope: manual CSV upload, staging, validation, duplicate candidates, user review, explicit idempotent commit, and analytics refresh.
+- Non-scope: direct bank connectivity, automatic synchronization, XLSX/PDF parsing, bank credentials, OTP/UPI PIN capture, and payment execution.
+
+### Mandatory pre-implementation audit
+
+1. Inspect actual Prisma schema, migrations, account and transaction domain models, API response/error conventions, auth middleware usage, tests, and Postman collection.
+2. Verify that every personal financial resource is owner-scoped and that protected routes actually apply authentication.
+3. Confirm money precision/currency handling and how expense, income, refund, and transfer semantics are represented.
+4. Confirm frontend route structure, API client, TanStack Query patterns, forms, accessible table patterns, and current progress.
+5. Record unresolved choices as ADRs; do not invent existing fields/endpoints or silently refactor unrelated modules.
+
+### Implementation guardrails
+
+- Follow the existing monolithic layered architecture and established patterns.
+- Store parsed rows in staging until explicit confirmation; use the existing canonical financial model after commit.
+- Enforce ownership checks for account, import batch, and every row on every request.
+- Use database migrations, Decimal/NUMERIC money handling, idempotent commit behavior, parser/file limits, safe error handling, and auditability.
+- Keep statement data out of browser storage and sensitive logs.
+- Add backend and frontend tests, Postman requests, docs, and status updates in the same feature branch.
+- Run backend and frontend typecheck, lint, tests, and production build; report any command that cannot be run and why.

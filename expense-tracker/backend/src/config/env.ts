@@ -12,6 +12,8 @@ const envSchema = z.object({
   JWT_ACCESS_EXPIRES_IN: z.string().default("15m"),
   JWT_REFRESH_EXPIRES_IN: z.string().default("7d"),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
+  IMPORT_MAX_BYTES: z.coerce.number().int().positive().default(1_048_576),
+  IMPORT_MAX_ROWS: z.coerce.number().int().positive().max(10_000).default(2000),
 });
 
 const parsed = envSchema.safeParse(process.env);
